@@ -132,10 +132,10 @@ Tausta can screen the full S&P 500 using a **local batch job** that reuses the s
 
    Progress is stored in local SQLite (`data/tausta.db`, gitignored). On completion, `data/latest-run.json` is updated.
 
-3. **Deploy screener data** — commit `data/latest-run.json` so production `/screener` has data:
+3. **Deploy screener data** — commit `data/latest-run.json` and `data/previous-run.json` so production `/screener` has data:
 
    ```bash
-   git add data/latest-run.json && git commit -m "Update screener batch"
+   git add data/latest-run.json data/previous-run.json && git commit -m "Update screener batch"
    ```
 
 4. **Browse** — open [/screener](http://localhost:5173/screener) for filters, presets, and ranking. Row click opens live ticker analysis at `/?t=TICKER`.
@@ -148,22 +148,21 @@ Tausta can screen the full S&P 500 using a **local batch job** that reuses the s
 | Quality + cheap | ≥4 undervalued, F-Score ≥6 |
 | Contrarian | ≥5 undervalued, Altman distress zone |
 
-### Scheduling (Option 1 — JSON + cron)
+### Scheduling (Option 1 — JSON + launchd)
 
-A helper script runs the batch, commits `data/latest-run.json` when it changes, and pushes to `main`:
-
-```bash
-npm run batch:nightly   # manual run (same as cron)
-```
-
-Install the weeknight cron job (2:00 AM Mon–Fri, logs to `data/nightly-batch.log`):
+A helper script runs the batch, commits `data/latest-run.json` and `data/previous-run.json` when they change, and pushes to `main` with the local `gh` login:
 
 ```bash
-chmod +x scripts/nightly-batch.sh
-(crontab -l 2>/dev/null; echo "0 2 * * 1-5 /Users/diodames/git-local/stock-screener/scripts/nightly-batch.sh") | crontab -
+npm run batch:nightly   # manual run (same as the scheduled job)
 ```
 
-Verify: `crontab -l`
+Install the weeknight launchd job (2:00 AM Mon–Fri, logs to `data/nightly-batch.log`). launchd runs a missed 2:00 AM job after the Mac wakes:
+
+```bash
+npm run batch:install-nightly
+```
+
+Verify: `launchctl print gui/$(id -u)/com.tausta.nightly-batch`
 
 ## Stack
 

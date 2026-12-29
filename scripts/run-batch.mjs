@@ -139,7 +139,8 @@ async function main() {
       console.log(`ok (score ${row.composite_score ?? "—"}, ${row.undervalued_count}U)`);
     } catch (err) {
       failed++;
-      console.log(`SKIP (${err.message})`);
+      const message = String(err?.message || err).split("\n")[0].slice(0, 240);
+      console.log(`SKIP (${message})`);
     }
 
     if (i < tickers.length - 1) await sleep(jitteredDelay());

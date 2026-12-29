@@ -10,6 +10,7 @@
     "batch:resume": "node scripts/run-batch.mjs --resume",
     "batch:test": "node scripts/run-batch.mjs --limit 5",
     "batch:nightly": "bash scripts/nightly-batch.sh",
+    "batch:install-nightly": "bash scripts/install-nightly-batch.sh",
     "universe:refresh": "node universe/refresh-sp500.mjs"
   },
   "dependencies": {

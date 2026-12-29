@@ -7,3 +7,5 @@ data/tausta.db
 data/tausta.db-wal
 data/tausta.db-shm
 data/nightly-batch.log
+data/nightly-batch.log.1
+data/nightly-batch.lock
