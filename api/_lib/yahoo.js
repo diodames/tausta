@@ -935,7 +935,7 @@ Be balanced and cite only signals listed above. Bold key numbers, metric names, 
   }
 }
 
-export async function fetchOutlook(ticker, apiKey) {
+export async function fetchOutlookData(ticker) {
   const [metrics, peerData, streetData] = await Promise.all([
     fetchYahooMetrics(ticker),
     fetchPeerCompare(ticker, "1mo"),
@@ -948,18 +948,29 @@ export async function fetchOutlook(ticker, apiKey) {
     : [null, null];
 
   const outlook = buildOutlookSignals(ticker, metrics, peerData, streetData, sectorReturn, spyReturn);
+  return {
+    metrics,
+    outlook,
+    payload: {
+      ticker: ticker.toUpperCase(),
+      sector: metrics.sector,
+      industry: metrics.industry,
+      sectorEtf: etfSymbol,
+      outlook,
+    },
+  };
+}
+
+export async function fetchOutlook(ticker, apiKey) {
+  const { metrics, outlook, payload } = await fetchOutlookData(ticker);
   const narrative = await writeOutlookNarrative(apiKey, ticker, metrics, outlook).catch(() => ({
     ticker: "",
     industry: "",
   }));
 
   return {
-    ticker: ticker.toUpperCase(),
-    sector: metrics.sector,
-    industry: metrics.industry,
-    sectorEtf: etfSymbol,
+    ...payload,
     outlookAvailable: Boolean(apiKey),
-    outlook,
     narrative,
   };
 }

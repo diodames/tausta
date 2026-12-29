@@ -477,41 +477,6 @@ function hasTldrSections(sections) {
   return SENTIMENT_SECTIONS.some((s) => sections[s.key]?.trim());
 }
 
-function parseOpinionResponse(text) {
-  const empty = { price_context: "", strategy_read: "", key_caveat: "" };
-  const trimmed = text.trim();
-  if (!trimmed) return empty;
-
-  try {
-    const parsed = JSON.parse(trimmed.replace(/^```(?:json)?\s*|\s*```$/g, ""));
-    const pick = (key) => (typeof parsed[key] === "string" ? parsed[key].trim() : "");
-    const sections = {
-      price_context: pick("price_context"),
-      strategy_read: pick("strategy_read"),
-      key_caveat: pick("key_caveat"),
-    };
-    if (sections.price_context || sections.strategy_read || sections.key_caveat) {
-      return sections;
-    }
-  } catch {
-    // fall through to plain-text fallback
-  }
-
-  const paragraphs = trimmed.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
-  if (paragraphs.length >= 3) {
-    return {
-      price_context: paragraphs[0],
-      strategy_read: paragraphs[1],
-      key_caveat: paragraphs.slice(2).join(" "),
-    };
-  }
-  if (paragraphs.length === 2) {
-    return { price_context: paragraphs[0], strategy_read: paragraphs[1], key_caveat: "" };
-  }
-
-  return { price_context: "", strategy_read: trimmed, key_caveat: "" };
-}
-
 const OPINION_EMPHASIS_PATTERNS = {
   all: [
     /\$[\d,]+(?:\.\d+)?/g,
@@ -576,39 +541,14 @@ function emphasizeOpinionText(text, sectionKey) {
   return parts;
 }
 
-async function fetchOpinion(ticker, d, results) {
-  const lines = results
-    .filter((r) => r.result.kind !== "na")
-    .map((r) => `- ${r.strat.name}: ${KIND_META[r.result.kind].label} (${r.result.detail})`)
-    .join("\n");
-  const prompt = `You are a neutral, careful equity analysis writer. Below are current metrics and rule-of-thumb valuation verdicts for ${d.company_name || ticker} (${ticker}), price ${d.currency || "USD"} ${d.price}${d.as_of ? ` as of ${d.as_of}` : ""}, market cap ${d.market_cap || "n/a"}, sector ${d.sector || "n/a"}.
-
-Verdicts from the screening strategies:
-${lines}
-
-Respond with ONLY a JSON object (no markdown fences, no prose outside the JSON) with three keys:
-- "price_context": 1-2 sentences on where the price stands relative to the 52-week range (${d.week52_low}-${d.week52_high}) and the analyst target (${d.analyst_target}).
-- "strategy_read": 1-2 sentences on the overall balance of strategy verdicts and the strongest signals for and against undervaluation.
-- "key_caveat": 1 sentence on the most important value-trap risk or caveat given these specific numbers.
-
-Be balanced and factual. Do NOT tell the reader to buy or sell and do not use phrases like "you should". Plain text inside each JSON value only.`;
-
-  const response = await fetch("/api/messages", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: "claude-sonnet-4-6",
-      max_tokens: 350,
-      messages: [{ role: "user", content: prompt }],
-    }),
-  });
+async function fetchOpinion(ticker, strategyIds) {
+  const params = new URLSearchParams({ s: strategyIds.join(",") });
+  const response = await fetch(`/api/opinion/${encodeURIComponent(ticker)}?${params}`);
   if (!response.ok) {
     const err = await response.json().catch(() => ({}));
     throw new Error(err.error?.message || `Opinion request failed (${response.status})`);
   }
-  const data = await response.json();
-  const text = (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
-  return parseOpinionResponse(text);
+  return response.json();
 }
 
 /* ————— UI pieces ————— */
@@ -3030,8 +2970,7 @@ export default function Tausta() {
         const { ticker, data } = await fetchMetricsSmart(t);
         setReports((prev) => prev.map((r) => (r.ticker === t ? { ...r, ticker, status: "done", data, opinionStatus: "loading" } : r)));
         try {
-          const results = active.map((s) => ({ strat: s, result: s.evaluate(data) }));
-          const opinion = await fetchOpinion(ticker, data, results);
+          const opinion = await fetchOpinion(ticker, active.map((s) => s.id));
           setReports((prev) => prev.map((r) => (r.ticker === ticker ? { ...r, opinion, opinionStatus: "done" } : r)));
         } catch {
           setReports((prev) => prev.map((r) => (r.ticker === ticker ? { ...r, opinionStatus: "error" } : r)));
