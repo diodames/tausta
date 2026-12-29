@@ -156,7 +156,7 @@ A helper script runs the batch, commits `data/latest-run.json` and `data/previou
 npm run batch:nightly   # manual run (same as the scheduled job)
 ```
 
-Install the weeknight launchd job (2:00 AM Mon–Fri, logs to `data/nightly-batch.log`). launchd runs a missed 2:00 AM job after the Mac wakes:
+Install the launchd job (logs to `data/nightly-batch.log`). It tries 2:00 AM Mon–Fri, and if the Mac was asleep or off it runs once after the next wake that weekday:
 
 ```bash
 npm run batch:install-nightly

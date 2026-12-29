@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# Nightly S&P 500 batch: analyze, export JSON, commit, push.
-# Scheduled via launchd (weeknights 2:00 AM). Manual run: npm run batch:nightly
+# S&P 500 batch: analyze, export JSON, commit, push.
+# launchd starts this at 2:00 AM Mon–Fri, and periodically while the Mac is awake.
+# A scheduled start runs at most once per weekday. Manual run: npm run batch:nightly
 
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LOG="$ROOT/data/nightly-batch.log"
 LOCKDIR="$ROOT/data/nightly-batch.lock"
+STAMP="$ROOT/data/nightly-batch.last-success"
 MAX_LOG_BYTES=$((5 * 1024 * 1024))
+LOCK_STALE_SECS=$((3 * 60 * 60))
 
 export HOME="${HOME:-/Users/diodames}"
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
@@ -15,13 +18,26 @@ export NVM_DIR="$HOME/.nvm"
 # shellcheck source=/dev/null
 [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
 
-# Keep the Mac awake for the ~40 min run. launchd starts this after wake if 2 AM was missed.
+mkdir -p "$ROOT/data"
+
+today="$(date '+%Y-%m-%d')"
+weekday="$(date '+%u')" # 1=Mon … 7=Sun
+
+# Scheduled polls should be cheap: skip before caffeinate/log rotation when possible.
+if [ "${TAUSTA_BATCH_SCHEDULED:-}" = "1" ]; then
+  if [ "$weekday" -gt 5 ]; then
+    exit 0
+  fi
+  if [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$today" ]; then
+    exit 0
+  fi
+fi
+
+# Keep the Mac awake for the ~40 min run.
 if [ -z "${TAUSTA_CAFFEINATED:-}" ] && [ -x /usr/bin/caffeinate ]; then
   export TAUSTA_CAFFEINATED=1
   exec /usr/bin/caffeinate -i "$0" "$@"
 fi
-
-mkdir -p "$ROOT/data"
 
 if [ -f "$LOG" ]; then
   log_bytes="$(stat -f%z "$LOG" 2>/dev/null || echo 0)"
@@ -32,6 +48,14 @@ fi
 
 exec >> "$LOG" 2>&1
 echo "=== $(date '+%Y-%m-%d %H:%M:%S %Z') nightly batch start ==="
+
+if [ -d "$LOCKDIR" ]; then
+  lock_age=$(( $(date +%s) - $(stat -f%m "$LOCKDIR") ))
+  if [ "$lock_age" -gt "$LOCK_STALE_SECS" ]; then
+    echo "Removing stale lock (${lock_age}s old)"
+    rmdir "$LOCKDIR" 2>/dev/null || true
+  fi
+fi
 
 if ! mkdir "$LOCKDIR" 2>/dev/null; then
   echo "Another nightly batch is already running — skip"
@@ -75,4 +99,5 @@ fi
 "${git_auth[@]}" push origin HEAD:main
 echo "Pushed screener batch to origin/main"
 
+echo "$today" > "$STAMP"
 echo "=== $(date '+%Y-%m-%d %H:%M:%S %Z') nightly batch done ==="

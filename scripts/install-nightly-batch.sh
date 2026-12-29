@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Install the weeknight launchd job and remove the old crontab entry.
-# launchd runs a missed 2:00 AM job after the Mac wakes; cron does not.
+# Install the launchd job:
+# - 2:00 AM Mon–Fri if the Mac is awake
+# - otherwise the next time the Mac is awake that weekday, at most once per day
 
 set -euo pipefail
 
@@ -35,12 +36,16 @@ cat > "$PLIST" <<EOF
     <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>2</integer><key>Minute</key><integer>0</integer></dict>
     <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>2</integer><key>Minute</key><integer>0</integer></dict>
   </array>
+  <key>StartInterval</key>
+  <integer>900</integer>
   <key>EnvironmentVariables</key>
   <dict>
     <key>HOME</key>
     <string>${HOME}</string>
     <key>PATH</key>
     <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>TAUSTA_BATCH_SCHEDULED</key>
+    <string>1</string>
   </dict>
   <key>StandardOutPath</key>
   <string>${ROOT}/data/nightly-batch.log</string>
@@ -54,8 +59,6 @@ launchctl bootout "gui/${UID_NUM}/${LABEL}" 2>/dev/null || true
 launchctl bootstrap "gui/${UID_NUM}" "$PLIST"
 launchctl enable "gui/${UID_NUM}/${LABEL}"
 
-# crontab writes can hang on macOS if a permission prompt is pending.
-# The nightly script uses a lock, so a leftover cron entry cannot overlap launchd.
 if command -v crontab >/dev/null 2>&1; then
   if crontab -l 2>/dev/null | grep -q "scripts/nightly-batch.sh"; then
     echo "Old cron entry is still installed. Remove it with: crontab -l | grep -v scripts/nightly-batch.sh | crontab -"
@@ -64,4 +67,4 @@ fi
 
 echo "Installed ${LABEL}"
 echo "Plist: ${PLIST}"
-launchctl print "gui/${UID_NUM}/${LABEL}" | sed -n '1,25p'
+launchctl print "gui/${UID_NUM}/${LABEL}" | sed -n '1,30p'
